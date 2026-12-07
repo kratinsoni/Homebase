@@ -17,6 +17,11 @@ class ModelSettingsIn(BaseModel):
     api_key: str = Field(..., min_length=10)
 
 
+class ModelSettingsPatch(BaseModel):
+    provider: str | None = None
+    model: str | None = None
+
+
 class ModelSettingsOut(BaseModel):
     provider: str
     model: str
@@ -59,11 +64,29 @@ async def save_model_settings(body: ModelSettingsIn, user: User = Depends(get_cu
     await session.commit()
     return to_out(row)
 
-@router.delete("", status_code=204)
-async def delete_model_settings(user_id: str, session: AsyncSession = Depends(get_session)):
-    row = await find_settings(session, user_id)
+@router.patch("", response_model=ModelSettingsOut)
+async def update_model_settings(body: ModelSettingsPatch, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    """Change provider/model while keeping the stored API key."""
+    row = await find_settings(session, user.id)
     if row is None:
-        raise HTTPException(422, f"Use one of these providers: {PROVIDERS}")
+        raise HTTPException(status_code=404, detail="No Model Settings Yet, Add your API Key")
+
+    if body.provider is not None:
+        if body.provider not in PROVIDERS:
+            raise HTTPException(422, f"Use one of these providers: {list(PROVIDERS)}")
+        row.provider = body.provider
+    if body.model is not None:
+        row.model = body.model
+
+    row.updated_at = utc_now()
+    await session.commit()
+    return to_out(row)
+
+@router.delete("", status_code=204)
+async def delete_model_settings(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    row = await find_settings(session, user.id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="No Model Settings Yet")
 
     await session.delete(row)
     await session.commit()

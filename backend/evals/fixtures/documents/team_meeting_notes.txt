@@ -1,0 +1,26 @@
+Product team weekly sync — November 18, 2026
+Attendees: Priya (PM), Marcus (backend), Lena (mobile), Tom (design)
+
+1. Mobile app release
+   - Version 2.3 is delayed from Nov 20 to Nov 27 because of a crash on Android 13
+     when uploading PDFs larger than 10 MB. Lena owns the fix.
+   - iOS build is ready and passed QA.
+
+2. Search performance
+   - Marcus reported p95 search latency went from 820 ms to 310 ms after adding the
+     Redis vector index.
+   - Next step: cache embeddings for repeated queries. Target date Dec 5.
+
+3. Design
+   - Tom shared new onboarding screens. Team voted to use the 3-step version
+     instead of the 5-step version.
+
+Decisions
+   - Dark mode ships in 2.4, not 2.3.
+   - Free plan document limit stays at 20 documents.
+
+Action items
+   - Lena: fix Android PDF upload crash (due Nov 25)
+   - Marcus: embedding cache (due Dec 5)
+   - Tom: hand off onboarding designs to Lena (due Nov 21)
+   - Priya: update release notes for 2.3 (due Nov 26)

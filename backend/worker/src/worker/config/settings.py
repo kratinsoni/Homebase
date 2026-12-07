@@ -26,6 +26,9 @@ class Settings(BaseModel):
     jwt_secret: str
     jwt_expires_minutes: int
     encryption_key: str
+    upload_dir: str
+    model_cache_dir: str
+    tavily_api_key: str
 
 
 settings = Settings(
@@ -42,5 +45,8 @@ settings = Settings(
     database_url=os.getenv("DATABASE_URL", ""),
     jwt_secret=os.getenv("JWT_SECRET", ""),
     jwt_expires_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "60")),
-    encryption_key=os.getenv("ENCRYPTION_KEY", "")
+    encryption_key=os.getenv("ENCRYPTION_KEY", ""),
+    upload_dir=os.getenv("UPLOAD_DIR", str(BACKEND_DIR / "data" / "uploads")),
+    model_cache_dir=os.getenv("MODEL_CACHE_DIR", str(BACKEND_DIR / "data" / "models")),
+    tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
 )

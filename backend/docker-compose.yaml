@@ -1,7 +1,10 @@
 services:
   redis-homebase:
-    image: redis:7
+    image: redis:8
+    command: [ "redis-server", "--appendonly", "yes" ]
     restart: unless-stopped
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: [ "CMD", "redis-cli", "ping" ]
       interval: 10s
@@ -39,6 +42,8 @@ services:
       migrate:
           condition: service_completed_successfully
     restart: unless-stopped
+    volumes:
+      - uploads:/app/uploads
 
   worker:
     build: .
@@ -51,6 +56,8 @@ services:
       WORKSPACE_DIR: /app/workspace
     volumes:
       - ../workspace:/app/workspace
+      - uploads:/app/uploads
+      - model_cache:/app/models
     depends_on:
       redis-homebase:
         condition: service_started
@@ -59,6 +66,7 @@ services:
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+
 
   caddy:
     image: caddy:2
@@ -90,3 +98,6 @@ volumes:
   postgres_data:
   caddy_data:
   caddy_config:
+  redis_data:
+  uploads:
+  model_cache:

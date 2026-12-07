@@ -10,12 +10,15 @@ from routes.chat import router as chat_router
 from routes.tasks import router as task_router
 from routes.model_settings import router as model_router
 from routes.ws import router as ws_router
+from routes.documents import router as documents_router
 from redis.asyncio import Redis
 from worker.config.settings import settings
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    # socket_timeout must be longer than the XREAD BLOCK in routes/ws.py (15s).
+    # redis-py 8 defaults it to 5s, which makes every idle blocking read time out.
+    app.state.redis = Redis.from_url(settings.redis_url, decode_responses=True, socket_timeout=30)
     await broker.startup()    # ① runs one time, when the API starts
     yield                     # ② the API runs here and serves all requests
     await broker.shutdown()   # ③ runs one time, when the API stops (Ctrl+C)
@@ -27,6 +30,7 @@ app.include_router(chat_router)
 app.include_router(task_router)
 app.include_router(model_router)
 app.include_router(ws_router)
+app.include_router(documents_router)
 
 
 @app.get("/", response_class=HTMLResponse)

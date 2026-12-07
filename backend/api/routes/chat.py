@@ -3,7 +3,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.auth import get_current_user
@@ -70,7 +70,7 @@ async def list_conversations(user: User = Depends(get_current_user), session: As
     )
     return rows.all()
 
-@router.get("/conversations/{converstation_id}/messages", response_model=List[MessageOut])
+@router.get("/conversations/{conversation_id}/messages", response_model=List[MessageOut])
 async def get_message(conversation_id: str, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
     conversation = await session.get(Conversation, conversation_id)
     if conversation is None or conversation.user_id != user.id:
@@ -94,3 +94,31 @@ async def pending_approvals(conversation_id: str, user: User = Depends(get_curre
     rows = await session.scalars(select(Approval).where(Approval.conversation_id == conversation_id, Approval.user_id == user.id, Approval.status == "pending"))
 
     return [{"id": a.id, "payload": a.payload, "created_at": a.created_at} for a in rows]
+
+@router.patch("/conversations/{conversation_id}/name", status_code=201)
+async def change_conversation_name(body: ConversationIn, conversation_id: str, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    conversation = await session.get(Conversation, conversation_id)
+    if conversation is None or conversation.user_id != user.id:
+        raise HTTPException(status_code=400, detail="Conversation not found")
+
+    conversation.title = body.title[:200]
+    await session.commit()
+
+    return conversation
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+async def delete_conversation_and_messages(conversation_id: str, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    conversation = await session.get(Conversation, conversation_id)
+
+    if conversation is None or conversation.user_id != user.id:
+        raise HTTPException(status_code=400, detail="Conversation not found")
+
+    await session.execute(delete(Message).where(Message.conversation_id == conversation.id))
+    await session.delete(conversation)
+
+    await session.commit()
+
+
+
+
+

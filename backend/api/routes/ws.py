@@ -1,6 +1,7 @@
 import asyncio
+import contextlib
 import json
-import time
+import logging
 
 import jwt
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
@@ -14,6 +15,7 @@ from worker.db.session import SessionLocal
 from worker.events import conversation_stream_key
 
 router = APIRouter(tags=["websocket"])
+logger = logging.getLogger(__name__)
 
 
 async def authenticate(ws: WebSocket) -> User | None:
@@ -58,13 +60,26 @@ async def conversation_ws(ws: WebSocket, conversation_id: str):
     key = conversation_stream_key(conversation_id)
 
     async def forward_events():
-        last_id = f"{int(time.time() * 1000)}-0"  # only events from now on
-        while True:
-            result = await redis.xread({key: last_id}, block=15_000, count=100)
-            for _stream, entries in result or []:
-                for event_id, fields in entries:
-                    last_id = event_id
-                    await send({"id": event_id, "type": fields["type"], **json.loads(fields["data"])})
+        # "$" = only events added after this read starts. Redis resolves it
+        # with its own IDs, so it doesn't depend on this process's clock
+        # matching Redis's clock. After the first event, last_id holds a real ID.
+        last_id = "$"
+        try:
+            while True:
+                result = await redis.xread({key: last_id}, block=15_000, count=100)
+                for _stream, entries in result or []:
+                    for event_id, fields in entries:
+                        last_id = event_id
+                        await send({"id": event_id, "type": fields["type"], **json.loads(fields["data"])})
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Without this, a crash here is silent: the socket stays open and
+            # "Online" but never delivers another event. Close it so the
+            # client reconnects and reloads history.
+            logger.exception("Event forwarding failed for conversation %s", conversation_id)
+            with contextlib.suppress(Exception):
+                await ws.close(code=1011)
 
     async def receive_commands():
         while True:
