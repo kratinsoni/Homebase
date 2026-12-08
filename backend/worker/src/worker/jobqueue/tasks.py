@@ -29,6 +29,8 @@ from worker.tools.builtin.local_tools import make_search_documents, web_search, 
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from fastembed.rerank.cross_encoder import TextCrossEncoder
+
 splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
 
 
@@ -38,6 +40,10 @@ broker = RedisStreamBroker(settings.redis_url).with_result_backend(RedisAsyncRes
 async def startup(state: TaskiqState):
     state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
     state.vector_store = build_vector_store()
+    state.reranker = TextCrossEncoder(
+        model_name="Xenova/ms-marco-MiniLM-L-6-v2",
+        cache_dir=settings.model_cache_dir
+    )
 
     if settings.database_url:
         from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -73,7 +79,7 @@ async def execute_graph(user_id: str, conversation_id: str, graph_input, context
         model = build_chat_model(profile)
         research_tools = [web_search, url_extract, url_crawl]
         research_tool = make_research_tool(model, research_tools)
-        search_tool = make_search_documents(context.state.vector_store, user_id)
+        search_tool = make_search_documents(context.state.vector_store, context.state.reranker, user_id)
         app = build_graph(model, tools, checkpointer=context.state.checkpointer, local_tools=[search_tool, research_tool])
 
         config = {

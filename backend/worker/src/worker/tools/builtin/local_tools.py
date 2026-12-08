@@ -2,6 +2,7 @@ import asyncio
 import functools
 
 from langchain_core.tools import BaseTool, tool
+from redisvl.query import TextQuery
 from redisvl.query.filter import Tag
 from sqlalchemy import select
 
@@ -13,8 +14,48 @@ from worker.db.session import SessionLocal
 
 from worker.db.models import Document, ParentChunk
 
+CANDIDATES=30
+RERANK_TOP=20
+RESULT_PARENTS=4
+RRF_K=60
 
-def make_search_documents(vector_store, user_id: str) -> BaseTool:
+def _rrf(*ranked_lists: list) -> list:
+    """Merge ranked lists of keys. A key that is high in several lists wins."""
+    scores: dict = {}
+    for ranked in ranked_lists:
+        for rank, key in enumerate(ranked, start=1):
+            scores[key] = scores.get(key, 0.0) + 1.0 / (RRF_K + rank)
+
+    return sorted(scores, key=scores.__getitem__, reverse=True)
+
+def make_search_documents(vector_store, reranker, user_id: str) -> BaseTool:
+    user_filter = Tag("user_id") == user_id
+
+    def dense_search(query: str) -> list[tuple[str, str]]:
+        docs = vector_store.similarity_search(query, k=CANDIDATES, filter=user_filter)
+        return [(d.metadata.get("parent_id"), d.page_content) for d in docs]
+
+    def keyword_search(query: str) -> list[tuple[str, str]]:
+        text_query = TextQuery(
+            text=query,
+            text_field_name="text",
+            filter_expression=user_filter,
+            num_results=CANDIDATES,
+            return_fields=["text", "parent_id"]
+        )
+
+        try:
+            rows = vector_store.index.query(text_query)
+        except:
+            return []
+
+        return [(row.get("parent_id"), row.get("text")) for row in rows]
+
+    def rereank(query: str, keys: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        scores = list(reranker.rerank(query, [text for _, text in keys]))
+        ranked = sorted(zip(scores, keys), reverse=True)
+        return [key for _, key in ranked]
+
     @tool
     async def search_documents(query: str) -> str:
         """Search the user's uploaded documents. Use it when the question is about the
@@ -22,20 +63,21 @@ def make_search_documents(vector_store, user_id: str) -> BaseTool:
         the best matching sections, each with its file name.
 
         Args:
-            query: What to search for, in plain words.
+            query: What to search for, in plain words. Include exact names, numbers or codes.
         """
-        hits = await asyncio.to_thread(
-            vector_store.similarity_search,
-            query,
-            k=12,
-            filter=Tag("user_id") == user_id,      # from the factory, never from the model
+        dense, keyword = await asyncio.gather(
+            asyncio.to_thread(dense_search, query),
+            asyncio.to_thread(keyword_search, query)
         )
-        # The best parents first, no duplicates. Skip hits without a parent_id.
-        parent_ids = list(dict.fromkeys(
-            pid for d in hits if (pid := d.metadata.get("parent_id"))
-        ))[:4]
-        if not parent_ids:
-            return "No matching text was found in the user's documents."
+
+        fused = [key for key in _rrf(dense, keyword) if key[0]][:RERANK_TOP]
+
+        if not fused:
+            return "No Matching Text was found in User Documents"
+
+        best_children = await asyncio.to_thread(rereank, query, fused)
+
+        parent_ids = list(dict.fromkeys(pid for pid, _ in best_children))[:RESULT_PARENTS]
 
         async with SessionLocal() as session:
             rows = (await session.execute(
@@ -140,3 +182,4 @@ async def url_crawl(url: str, instructions: str = "") -> str:
         f"=== {r.get('url')} ===\n{_clip(r.get('raw_content'), CRAWL_PAGE_CHARS)}"
         for r in results[:CRAWL_PAGE_LIMIT]
     )
+
