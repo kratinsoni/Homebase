@@ -21,6 +21,7 @@ import { haptic } from "@/lib/haptics";
 import { enterDown, enterUp, layoutSpring, popIn, stagger } from "@/lib/motion";
 import { accentFor, gradients, useTheme } from "@/lib/theme";
 import { useDeleteConversations, useRenameConversation } from "@/lib/useConversations";
+import { useDevices } from "@/lib/useDevices";
 import { useDocuments } from "@/lib/useDocuments";
 
 function greeting() {
@@ -148,6 +149,9 @@ export default function Home() {
   const documents = useDocuments();
   const docCount = documents.data?.length ?? 0;
   const docsProcessing = !!documents.data?.some((d) => d.status === "processing");
+  const devices = useDevices();
+  const pcCount = devices.data?.length ?? 0;
+  const pcOnline = !!devices.data?.some((d) => d.online);
 
   const newChat = useMutation({
     mutationFn: () => chatApi.createConversation(),
@@ -261,6 +265,25 @@ export default function Home() {
             <Text className="text-[13px] text-muted dark:text-muted-dark">
               · {docsProcessing ? "reading…" : docCount}
             </Text>
+          )}
+          <Ionicons name="chevron-forward" size={13} color={t.muted} />
+        </PressableScale>
+        <PressableScale
+          onPress={() => router.push("/devices")}
+          feedback="select"
+          accessibilityLabel={pcCount > 0 ? `Your PC, ${pcOnline ? "online" : "offline"}` : "Connect your PC"}
+          style={[styles.pill, { backgroundColor: t.surface, borderColor: t.line }]}
+        >
+          {pcCount > 0 ? (
+            <View style={[styles.modelDot, { backgroundColor: pcOnline ? t.success : t.faint }]} />
+          ) : (
+            <Ionicons name="desktop-outline" size={14} color={t.brand} />
+          )}
+          <Text className="text-[13px] font-medium text-ink dark:text-ink-dark">
+            {pcCount > 0 ? "Your PC" : "Connect PC"}
+          </Text>
+          {pcCount > 0 && (
+            <Text className="text-[13px] text-muted dark:text-muted-dark">· {pcOnline ? "online" : "offline"}</Text>
           )}
           <Ionicons name="chevron-forward" size={13} color={t.muted} />
         </PressableScale>

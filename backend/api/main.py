@@ -11,6 +11,8 @@ from routes.tasks import router as task_router
 from routes.model_settings import router as model_router
 from routes.ws import router as ws_router
 from routes.documents import router as documents_router
+from routes.devices import router as devices_router
+
 from redis.asyncio import Redis
 from worker.config.settings import settings
 
@@ -31,6 +33,7 @@ app.include_router(task_router)
 app.include_router(model_router)
 app.include_router(ws_router)
 app.include_router(documents_router)
+app.include_router(devices_router)
 
 
 @app.get("/", response_class=HTMLResponse)

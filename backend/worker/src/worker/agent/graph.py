@@ -143,10 +143,12 @@ def build_graph(
     checkpointer=None,
     local_tools: list[BaseTool] | None = None,
     extra_risky: set[str] | None = None,
+    desktop_tools: list[BaseTool] | None = None,
 ):
     risky_tools = RISKY_TOOLS | set(extra_risky or ())
     local = {t.name: t for t in (local_tools or [])}
-    model_with_tools = model.bind_tools(tools.schemas + list(local.values()))
+    desktop = {t.name: t for t in (desktop_tools or [])}
+    model_with_tools = model.bind_tools(tools.schemas + list(local.values()) + list(desktop.values()))
 
     async def agent_node(state: AgentState):
         response = await model_with_tools.ainvoke([SYSTEM] + state["messages"])
@@ -162,6 +164,8 @@ def build_graph(
                 try:
                     if call["name"] in local:
                         result = await local[call["name"]].ainvoke(call["args"])
+                    elif call["name"] in desktop:
+                        result = await desktop[call["name"]].ainvoke(call["args"])
                     else:
                         result = await tools.call(call["name"], call["args"])
                 except Exception as e:
@@ -170,7 +174,7 @@ def build_graph(
         return {"messages": results}
 
     def route(state: AgentState):
-        calls = state["messages"][-1].tool_calls
+        calls = state["messages"][-1].tool_calls 
         if not calls:
             return END
         if any(c["name"] in risky_tools for c in calls):

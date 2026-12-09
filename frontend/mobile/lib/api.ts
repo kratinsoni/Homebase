@@ -172,3 +172,17 @@ export const settingsApi = {
   update: (s: { provider?: string; model?: string }) =>
     api<ModelSettings>("/me/model", { method: "PATCH", body: s }),
 };
+// --- devices (the user's PCs running the Homebase desktop agent) ---
+
+export type PairedDevice = { id: string; name: string; os: string | null; online: boolean };
+
+/** Pairing codes look like "ABCD-1234" (backend/worker/src/worker/devices.py). */
+export const PAIRING_CODE_LENGTH = 8;
+
+export const devicesApi = {
+  list: () => api<PairedDevice[]>("/device/"),
+  // The code goes in the path; the server ignores the dash and the case
+  pair: (code: string) =>
+    api<{ status: string; device_id: string }>(`/device/pairing/${encodeURIComponent(code)}`, { method: "POST" }),
+  unpair: (id: string) => api<void>(`/device/${id}`, { method: "DELETE" }),
+};

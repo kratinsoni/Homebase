@@ -14,11 +14,12 @@ from worker.agent.title import generate_title
 from worker.config.settings import settings
 from worker.events import EventPublisher
 from worker.llm.chat_model import build_chat_model
+from worker.tools.builtin.desktop_tools import create_desktop_tools, DESKTOP_RISKY_TOOLS
 from worker.tools.mcp.manager import DEFAULT_SERVERS, MCPManager
 import aiosqlite
 from worker.llm.profiles import get_model_profile
 from worker.db.session import SessionLocal
-from worker.db.models import Message, Approval, Document, Conversation, ParentChunk
+from worker.db.models import Message, Approval, Document, Conversation, ParentChunk, Device
 from redis.asyncio import Redis
 from redisvl.query.filter import Tag
 from sqlalchemy import select, update, delete
@@ -38,7 +39,8 @@ broker = RedisStreamBroker(settings.redis_url).with_result_backend(RedisAsyncRes
 
 @broker.on_event(TaskiqEvents.WORKER_STARTUP)
 async def startup(state: TaskiqState):
-    state.redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    # redis-py 8 defaults socket_timeout to 5s; desktop tools block on BLPOP for up to 120s.
+    state.redis = Redis.from_url(settings.redis_url, decode_responses=True, socket_timeout=180)
     state.vector_store = build_vector_store()
     state.reranker = TextCrossEncoder(
         model_name="Xenova/ms-marco-MiniLM-L-6-v2",
@@ -73,6 +75,7 @@ async def execute_graph(user_id: str, conversation_id: str, graph_input, context
     events = EventPublisher(conversation_id, context.state.redis, task_id=context.message.task_id)
     await events.emit("status", state="running")
     tools = MCPManager(DEFAULT_SERVERS)
+    extra_risky_tools = ["write_file"]
     try:
         await tools.start()
         profile = await get_model_profile(user_id)
@@ -80,7 +83,14 @@ async def execute_graph(user_id: str, conversation_id: str, graph_input, context
         research_tools = [web_search, url_extract, url_crawl]
         research_tool = make_research_tool(model, research_tools)
         search_tool = make_search_documents(context.state.vector_store, context.state.reranker, user_id)
-        app = build_graph(model, tools, checkpointer=context.state.checkpointer, local_tools=[search_tool, research_tool])
+        desktop_tools = []
+        async with SessionLocal() as session:
+            device = await session.scalar(select(Device).where(Device.user_id == user_id))
+            if device:
+                desktop_tools = create_desktop_tools(context.state.redis, device.id)
+                extra_risky_tools.extend(DESKTOP_RISKY_TOOLS)
+
+        app = build_graph(model, tools, checkpointer=context.state.checkpointer, local_tools=[search_tool, research_tool], extra_risky=extra_risky_tools, desktop_tools=desktop_tools)
 
         config = {
             "configurable": {"thread_id": conversation_id},

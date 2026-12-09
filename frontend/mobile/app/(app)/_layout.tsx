@@ -16,6 +16,7 @@ export default function AppLayout() {
       <Stack.Screen name="home" />
       <Stack.Screen name="chat/[id]" />
       <Stack.Screen name="documents" />
+      <Stack.Screen name="devices" />
       <Stack.Screen name="settings" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
     </Stack>
   );

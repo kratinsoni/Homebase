@@ -1,0 +1,22 @@
+[project]
+name = "desktop-agent"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.29.0",
+    "keyring>=25.7.0",
+    "pillow>=13.0.0",
+    "pystray>=0.19.5",
+    "send2trash>=2.2.0",
+    "sv-ttk>=2.6.1",
+    "websockets>=17.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]

@@ -96,3 +96,12 @@ class ParentChunk(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     position: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
+
+class Device(Base):
+    __tablename__ = "devices"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), default=None, index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    pending_token_hash: Mapped[str | None] = mapped_column(Text, default=None)
+    token_hash: Mapped[str | None] = mapped_column(Text, default=None)
